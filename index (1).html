@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban Simulator — Kidotoy SAS · Sprint 1</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0f13;
+    --surface: #16181f;
+    --surface2: #1e2029;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8e9ee;
+    --muted: #7a7d8a;
+    --accent: #6c6fff;
+    --accent2: #3ecf8e;
+    --accent3: #f5a623;
+    --danger: #f04f4f;
+    --todo-col: #2a2c35;
+    --doing-col: #1f2233;
+    --done-col: #182a20;
+    --todo-accent: #5a5d72;
+    --doing-accent: #6c6fff;
+    --done-accent: #3ecf8e;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-display);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* BG grid pattern */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(108,111,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(108,111,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* HEADER */
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 20px 28px 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .header-left {}
+
+  .brand {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    letter-spacing: .15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .project-name {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -.01em;
+  }
+
+  .sprint-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    padding: 4px 10px;
+    border-radius: 99px;
+    background: rgba(108,111,255,0.12);
+    border: 1px solid rgba(108,111,255,0.25);
+    color: #9a9dff;
+    margin-top: 8px;
+  }
+
+  .sprint-badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:.4;transform:scale(.8)}
+  }
+
+  /* PROGRESS SECTION */
+  .progress-section {
+    position: relative;
+    z-index: 10;
+    padding: 20px 28px;
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .progress-bar-wrap {
+    background: var(--surface2);
+    border-radius: 99px;
+    height: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--doing-accent), var(--done-accent));
+    transition: width .6s cubic-bezier(.4,0,.2,1);
+    position: relative;
+  }
+
+  .progress-bar-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 24px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3));
+    border-radius: 99px;
+  }
+
+  .stat-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .stat-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+  }
+
+  .pct-display {
+    font-size: 28px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    background: linear-gradient(135deg, var(--doing-accent), var(--done-accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    min-width: 72px;
+    text-align: right;
+  }
+
+  /* BOARD */
+  .board {
+    position: relative;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    padding: 0 28px 28px;
+  }
+
+  .column {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color .2s;
+  }
+
+  .column.drag-over {
+    border-color: var(--accent);
+  }
+
+  .col-header {
+    padding: 14px 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .col-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .col-indicator {
+    width: 3px;
+    height: 18px;
+    border-radius: 99px;
+  }
+
+  .col-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .col-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+  }
+
+  .col-hours {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    padding: 4px 10px;
+    background: var(--border);
+    border-radius: 99px;
+  }
+
+  .cards-area {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-height: 120px;
+  }
+
+  /* CARD */
+  .card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    cursor: grab;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+    animation: cardIn .3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    border-radius: 99px 0 0 99px;
+  }
+
+  .card.pb2::before { background: #6c6fff; }
+  .card.pb1::before { background: #3ecf8e; }
+
+  .card:hover {
+    border-color: var(--border2);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+
+  .card.dragging {
+    opacity: .4;
+    cursor: grabbing;
+    transform: rotate(2deg);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .pb-badge {
+    font-size: 9px;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+
+  .pb2 .pb-badge { background: rgba(108,111,255,.18); color: #9a9dff; }
+  .pb1 .pb-badge { background: rgba(62,207,142,.15); color: #5edda7; }
+
+  .task-id {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1.4;
+    margin-bottom: 10px;
+  }
+
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Responsable selector */
+  .resp-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .resp-select {
+    font-family: var(--font-display);
+    font-size: 11px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 4px 8px;
+    cursor: pointer;
+    outline: none;
+    width: 100%;
+    max-width: 180px;
+    transition: border-color .15s;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%237a7d8a' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    padding-right: 24px;
+  }
+
+  .resp-select:hover, .resp-select:focus { border-color: var(--accent); }
+
+  .resp-select option {
+    background: #1e2029;
+    color: var(--text);
+  }
+
+  .hours-tag {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .hours-tag svg { opacity: .5; }
+
+  /* Avatar chip */
+  .avatar-chip {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 600;
+    flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,.1);
+  }
+
+  .av-B { background: rgba(108,111,255,.25); color: #9a9dff; }
+  .av-F { background: rgba(62,207,142,.2); color: #5edda7; }
+  .av-Q { background: rgba(245,166,35,.2); color: #f5c86a; }
+  .av-U { background: rgba(240,79,79,.2); color: #f8908a; }
+  .av-? { background: rgba(255,255,255,.05); color: var(--muted); border: 1px dashed rgba(255,255,255,.15); }
+
+  /* PRIORITY marker */
+  .priority-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .prio-high  { background: var(--danger); box-shadow: 0 0 6px var(--danger); }
+  .prio-med   { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+  .prio-low   { background: var(--muted); }
+
+  /* MODAL OVERLAY */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.65);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    width: 420px;
+    max-width: 95vw;
+    animation: modalIn .2s ease;
+  }
+
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(.95) translateY(8px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .modal-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .modal-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 20px;
+    font-family: var(--font-mono);
+  }
+
+  .modal-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: block;
+  }
+
+  .modal-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: 13px;
+    padding: 10px 12px;
+    outline: none;
+    margin-bottom: 14px;
+    transition: border-color .15s;
+    appearance: none;
+  }
+
+  .modal-input:focus { border-color: var(--accent); }
+
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+
+  .btn {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border2);
+    cursor: pointer;
+    transition: all .15s;
+  }
+
+  .btn-cancel {
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .btn-cancel:hover { background: var(--surface2); color: var(--text); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .btn-primary:hover { background: #8486ff; }
+
+  /* TOAST */
+  .toast-container {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    animation: toastIn .25s ease;
+    pointer-events: all;
+    min-width: 240px;
+  }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .toast.fade-out { animation: toastOut .3s ease forwards; }
+
+  @keyframes toastOut {
+    to { opacity: 0; transform: translateX(20px); }
+  }
+
+  .toast-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* SCROLLBAR */
+  .cards-area::-webkit-scrollbar { width: 4px; }
+  .cards-area::-webkit-scrollbar-track { background: transparent; }
+  .cards-area::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+
+  /* LEGEND */
+  .legend {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 0 28px 20px;
+    align-items: center;
+  }
+
+  .leg {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+  }
+
+  .leg-bar {
+    width: 14px; height: 3px;
+    border-radius: 99px;
+  }
+
+  /* INSTRUCTIONS */
+  .instructions {
+    position: relative;
+    z-index: 10;
+    margin: 0 28px 16px;
+    padding: 10px 14px;
+    background: rgba(108,111,255,0.07);
+    border: 1px solid rgba(108,111,255,0.18);
+    border-radius: var(--radius);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: #9a9dff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .instructions svg { flex-shrink: 0; opacity: .7; }
+
+  /* MILESTONE marker on card */
+  .milestone-tag {
+    font-size: 9px;
+    font-family: var(--font-mono);
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: auto;
+  }
+
+  .ms-high { background: rgba(240,79,79,.15); color: #f8908a; }
+  .ms-med  { background: rgba(245,166,35,.15); color: #f5c86a; }
+  .ms-low  { background: rgba(122,125,138,.15); color: #9a9da8; }
+
+  @media(max-width:900px){
+    .board { grid-template-columns: 1fr; }
+    .progress-section { grid-template-columns: 1fr 1fr; }
+    .pct-display { grid-column: 1/-1; text-align:left; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="header-left">
+    <div class="brand">Kidotoy SAS · Plataforma E-commerce</div>
+    <div class="project-name">Sprint 1 — Kanban Simulator</div>
+    <div class="sprint-badge">Sprint activo · 2 semanas · 112h estimadas</div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:11px;font-family:var(--font-mono);color:var(--muted);margin-bottom:4px">Tareas completadas</div>
+    <div id="tasks-done-display" style="font-size:32px;font-weight:700;font-family:var(--font-mono);color:var(--done-accent)">0 / 9</div>
+  </div>
+</header>
+
+<!-- PROGRESS BAR -->
+<div class="progress-section">
+  <div>
+    <div style="font-size:10px;font-family:var(--font-mono);color:var(--muted);margin-bottom:6px;letter-spacing:.06em;text-transform:uppercase">Progreso del sprint</div>
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+  </div>
+  <div class="stat-pill">
+    <div class="stat-dot" style="background:var(--todo-accent)"></div>
+    <span id="stat-todo">0</span> por hacer
+  </div>
+  <div class="stat-pill">
+    <div class="stat-dot" style="background:var(--doing-accent)"></div>
+    <span id="stat-doing">0</span> en progreso
+  </div>
+  <div class="stat-pill">
+    <div class="stat-dot" style="background:var(--done-accent)"></div>
+    <span id="stat-done">0</span> completadas
+  </div>
+  <div class="pct-display" id="pct-text">0%</div>
+</div>
+
+<!-- INSTRUCTIONS -->
+<div class="instructions">
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="7" stroke="#9a9dff" stroke-width="1.5"/><path d="M8 7v5M8 5v.5" stroke="#9a9dff" stroke-width="1.5" stroke-linecap="round"/></svg>
+  Arrastra tarjetas entre columnas · Asigna responsables con el selector · Las tareas de mayor relevancia ya están en progreso
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <div class="leg"><div class="leg-bar" style="background:#6c6fff"></div>PB2 · Sincronización de stock (mayor relevancia)</div>
+  <div class="leg"><div class="leg-bar" style="background:#3ecf8e"></div>PB1 · Filtrado avanzado</div>
+  <div class="leg"><div class="priority-dot prio-high"></div>Prioridad alta</div>
+  <div class="leg"><div class="priority-dot prio-med"></div>Prioridad media</div>
+  <div class="leg"><div class="priority-dot prio-low"></div>Prioridad baja</div>
+</div>
+
+<!-- BOARD -->
+<div class="board" id="board">
+  <div class="column" id="col-todo" ondragover="onDragOver(event,'todo')" ondragleave="onDragLeave(event,'todo')" ondrop="onDrop(event,'todo')">
+    <div class="col-header" style="background: rgba(90,93,114,0.08);">
+      <div class="col-title-wrap">
+        <div class="col-indicator" style="background:var(--todo-accent)"></div>
+        <span class="col-title">En espera / Sin asignar</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="col-hours" id="hours-todo">0h</span>
+        <span class="col-count" id="count-todo">0</span>
+      </div>
+    </div>
+    <div class="cards-area" id="cards-todo"></div>
+  </div>
+
+  <div class="column" id="col-doing" ondragover="onDragOver(event,'doing')" ondragleave="onDragLeave(event,'doing')" ondrop="onDrop(event,'doing')">
+    <div class="col-header" style="background: rgba(108,111,255,0.08);">
+      <div class="col-title-wrap">
+        <div class="col-indicator" style="background:var(--doing-accent)"></div>
+        <span class="col-title">En progreso</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="col-hours" id="hours-doing">0h</span>
+        <span class="col-count" id="count-doing">0</span>
+      </div>
+    </div>
+    <div class="cards-area" id="cards-doing"></div>
+  </div>
+
+  <div class="column" id="col-done" ondragover="onDragOver(event,'done')" ondragleave="onDragLeave(event,'done')" ondrop="onDrop(event,'done')">
+    <div class="col-header" style="background: rgba(62,207,142,0.07);">
+      <div class="col-title-wrap">
+        <div class="col-indicator" style="background:var(--done-accent)"></div>
+        <span class="col-title">Completado</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="col-hours" id="hours-done">0h</span>
+        <span class="col-count" id="count-done">0</span>
+      </div>
+    </div>
+    <div class="cards-area" id="cards-done"></div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <div class="modal-title" id="modal-title">Asignar responsable</div>
+    <div class="modal-sub" id="modal-sub"></div>
+    <label class="modal-label">Responsable</label>
+    <select class="modal-input" id="modal-select">
+      <option value="">— Sin asignar —</option>
+      <option value="Backend Dev 1">Backend Dev 1 — José Ruiz</option>
+      <option value="Backend Dev 2">Backend Dev 2 — Camila Torres</option>
+      <option value="Frontend Dev 1">Frontend Dev 1 — Andrés Mora</option>
+      <option value="Frontend Dev 2">Frontend Dev 2 — Sofía Peña</option>
+      <option value="QA Engineer">QA Engineer — Luis Vargas</option>
+      <option value="UX/UI Designer">UX/UI Designer — Valentina Cruz</option>
+      <option value="Scrum Master">Scrum Master — Paola Gómez</option>
+    </select>
+    <label class="modal-label">Mover a columna</label>
+    <select class="modal-input" id="modal-col-select">
+      <option value="todo">En espera / Sin asignar</option>
+      <option value="doing">En progreso</option>
+      <option value="done">Completado</option>
+    </select>
+    <div class="modal-actions">
+      <button class="btn btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="applyModal()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOASTS -->
+<div class="toast-container" id="toasts"></div>
+
+<script>
+const TEAM = [
+  { key: '', label: '— Sin asignar —', code: '?', cls: 'av-?' },
+  { key: 'Backend Dev 1',   label: 'Backend Dev 1 — José Ruiz',       code: 'B1', cls: 'av-B' },
+  { key: 'Backend Dev 2',   label: 'Backend Dev 2 — Camila Torres',    code: 'B2', cls: 'av-B' },
+  { key: 'Frontend Dev 1',  label: 'Frontend Dev 1 — Andrés Mora',     code: 'F1', cls: 'av-F' },
+  { key: 'Frontend Dev 2',  label: 'Frontend Dev 2 — Sofía Peña',      code: 'F2', cls: 'av-F' },
+  { key: 'QA Engineer',     label: 'QA Engineer — Luis Vargas',        code: 'QA', cls: 'av-Q' },
+  { key: 'UX/UI Designer',  label: 'UX/UI Designer — Valentina Cruz',  code: 'UX', cls: 'av-U' },
+  { key: 'Scrum Master',    label: 'Scrum Master — Paola Gómez',       code: 'SM', cls: 'av-B' },
+];
+
+const TASKS = [
+  // PB2 — Mayor relevancia: inician EN PROGRESO
+  {
+    id:'T-01', pb:'pb2', pbLabel:'PB2', priority:'high',
+    title:'Diseño de la API de integración con el ERP de inventario',
+    resp:'Backend Dev 1', hours:16,
+    col:'doing',
+    milestone:'Semana 1 — Integración ERP'
+  },
+  {
+    id:'T-02', pb:'pb2', pbLabel:'PB2', priority:'high',
+    title:'Desarrollo del conector bidireccional para actualización de stock',
+    resp:'Backend Dev 2', hours:24,
+    col:'doing',
+    milestone:'Semana 1 — Integración ERP'
+  },
+  {
+    id:'T-03', pb:'pb2', pbLabel:'PB2', priority:'high',
+    title:'Implementación de mecanismos de manejo de errores y rollback',
+    resp:'Backend Dev 1', hours:12,
+    col:'doing',
+    milestone:'Semana 1 — Integración ERP'
+  },
+  {
+    id:'T-04', pb:'pb2', pbLabel:'PB2', priority:'med',
+    title:'Pruebas unitarias y de integración del módulo de stock',
+    resp:'', hours:8,
+    col:'todo',
+    milestone:'Semana 1 — QA'
+  },
+  // PB1 — Relevancia secundaria: EN ESPERA
+  {
+    id:'T-05', pb:'pb1', pbLabel:'PB1', priority:'med',
+    title:'Diseño de estructura de metadatos para categorías y rangos de edad',
+    resp:'', hours:10,
+    col:'todo',
+    milestone:'Semana 2 — UX/UI'
+  },
+  {
+    id:'T-06', pb:'pb1', pbLabel:'PB1', priority:'med',
+    title:'Desarrollo de la interfaz de usuario para los filtros en el catálogo',
+    resp:'', hours:16,
+    col:'todo',
+    milestone:'Semana 2 — Frontend'
+  },
+  {
+    id:'T-07', pb:'pb1', pbLabel:'PB1', priority:'med',
+    title:'Implementación de la lógica de filtrado en el frontend',
+    resp:'', hours:12,
+    col:'todo',
+    milestone:'Semana 2 — Frontend'
+  },
+  {
+    id:'T-08', pb:'pb1', pbLabel:'PB1', priority:'low',
+    title:'Optimización de consultas a la base de datos para filtros',
+    resp:'', hours:8,
+    col:'todo',
+    milestone:'Semana 2 — Backend'
+  },
+  {
+    id:'T-09', pb:'pb1', pbLabel:'PB1', priority:'low',
+    title:'Pruebas de usabilidad y rendimiento de los filtros',
+    resp:'', hours:6,
+    col:'todo',
+    milestone:'Semana 2 — QA'
+  },
+];
+
+let draggingId = null;
+let modalTaskId = null;
+
+// ---- RENDER ----
+function getTeamMember(key) {
+  return TEAM.find(t => t.key === key) || TEAM[0];
+}
+
+function getPrioClass(p) {
+  return p === 'high' ? 'prio-high' : p === 'med' ? 'prio-med' : 'prio-low';
+}
+
+function getMsClass(p) {
+  return p === 'high' ? 'ms-high' : p === 'med' ? 'ms-med' : 'ms-low';
+}
+
+function buildCard(task) {
+  const member = getTeamMember(task.resp);
+  const prioClass = getPrioClass(task.priority);
+  const msClass = getMsClass(task.priority);
+
+  const div = document.createElement('div');
+  div.className = `card ${task.pb}`;
+  div.draggable = true;
+  div.dataset.id = task.id;
+
+  div.innerHTML = `
+    <div class="card-top">
+      <span class="pb-badge">${task.pbLabel}</span>
+      <span class="task-id">${task.id}</span>
+      <div class="priority-dot ${prioClass}" title="Prioridad ${task.priority}"></div>
+      <span class="milestone-tag ${msClass}">${task.milestone.split(' — ')[1]}</span>
+    </div>
+    <div class="card-title">${task.title}</div>
+    <div class="card-meta">
+      <div class="resp-wrap">
+        <div class="avatar-chip ${member.cls}" title="${member.label || 'Sin asignar'}">${member.code}</div>
+        <select class="resp-select" data-task="${task.id}" title="Asignar responsable">
+          ${TEAM.map(m => `<option value="${m.key}" ${m.key === task.resp ? 'selected' : ''}>${m.key ? m.label : '— Sin asignar —'}</option>`).join('')}
+        </select>
+      </div>
+      <div class="hours-tag">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M8 4.5v3.75L10.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        ${task.hours}h
+      </div>
+    </div>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+      <span style="font-size:10px;font-family:var(--font-mono);color:var(--muted)">${task.milestone}</span>
+      <button onclick="openModal('${task.id}')" style="font-family:var(--font-display);font-size:10px;background:rgba(108,111,255,.1);border:1px solid rgba(108,111,255,.25);color:#9a9dff;border-radius:5px;padding:3px 10px;cursor:pointer;transition:background .15s" onmouseover="this.style.background='rgba(108,111,255,.2)'" onmouseout="this.style.background='rgba(108,111,255,.1)'">Asignar</button>
+    </div>
+  `;
+
+  // Drag events
+  div.addEventListener('dragstart', e => {
+    draggingId = task.id;
+    div.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  div.addEventListener('dragend', () => {
+    div.classList.remove('dragging');
+    draggingId = null;
+  });
+
+  // Inline select change
+  div.querySelector('select.resp-select').addEventListener('change', e => {
+    e.stopPropagation();
+    const t = TASKS.find(t => t.id === task.id);
+    const oldResp = t.resp;
+    t.resp = e.target.value;
+    renderAll();
+    if (t.resp && !oldResp) toast('Responsable asignado', `${getTeamMember(t.resp).label} → ${task.id}`, 'var(--accent)');
+    else if (!t.resp && oldResp) toast('Responsable removido', `${task.id} sin asignar`, 'var(--muted)');
+    else if (t.resp) toast('Responsable actualizado', `${getTeamMember(t.resp).label} → ${task.id}`, 'var(--accent)');
+  });
+
+  return div;
+}
+
+function renderAll() {
+  ['todo','doing','done'].forEach(col => {
+    const area = document.getElementById('cards-' + col);
+    area.innerHTML = '';
+    const tasksInCol = TASKS.filter(t => t.col === col);
+    tasksInCol.forEach(t => area.appendChild(buildCard(t)));
+    document.getElementById('count-' + col).textContent = tasksInCol.length;
+    const totalHours = tasksInCol.reduce((a,b) => a + b.hours, 0);
+    document.getElementById('hours-' + col).textContent = totalHours + 'h';
+  });
+  updateProgress();
+}
+
+function updateProgress() {
+  const total = TASKS.length;
+  const done = TASKS.filter(t => t.col === 'done').length;
+  const doing = TASKS.filter(t => t.col === 'doing').length;
+  const todo = TASKS.filter(t => t.col === 'todo').length;
+
+  // Progress = done 100% + doing 50%
+  const pct = Math.round(((done + doing * 0.5) / total) * 100);
+
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('pct-text').textContent = pct + '%';
+  document.getElementById('tasks-done-display').textContent = done + ' / ' + total;
+  document.getElementById('stat-todo').textContent = todo;
+  document.getElementById('stat-doing').textContent = doing;
+  document.getElementById('stat-done').textContent = done;
+}
+
+// ---- DRAG & DROP ----
+function onDragOver(e, col) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.getElementById('col-' + col).classList.add('drag-over');
+}
+
+function onDragLeave(e, col) {
+  document.getElementById('col-' + col).classList.remove('drag-over');
+}
+
+function onDrop(e, col) {
+  e.preventDefault();
+  document.getElementById('col-' + col).classList.remove('drag-over');
+  if (!draggingId) return;
+  const task = TASKS.find(t => t.id === draggingId);
+  if (!task || task.col === col) return;
+  const oldCol = task.col;
+  task.col = col;
+  renderAll();
+  const colNames = { todo: 'En espera', doing: 'En progreso', done: 'Completado' };
+  const dotColor = col === 'done' ? 'var(--done-accent)' : col === 'doing' ? 'var(--doing-accent)' : 'var(--todo-accent)';
+  toast(
+    `${task.id} movida`,
+    `${colNames[oldCol]} → ${colNames[col]}`,
+    dotColor
+  );
+  if (col === 'done') {
+    const donePct = Math.round((TASKS.filter(t=>t.col==='done').length / TASKS.length) * 100);
+    if (donePct === 100) toast('¡Sprint completado!', 'Todas las tareas han sido entregadas', 'var(--done-accent)');
+  }
+}
+
+// ---- MODAL ----
+function openModal(taskId) {
+  const task = TASKS.find(t => t.id === taskId);
+  modalTaskId = taskId;
+  document.getElementById('modal-title').textContent = 'Asignar — ' + task.id;
+  document.getElementById('modal-sub').textContent = task.title.length > 52 ? task.title.slice(0,52)+'…' : task.title;
+  document.getElementById('modal-select').value = task.resp || '';
+  document.getElementById('modal-col-select').value = task.col;
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  modalTaskId = null;
+}
+
+function applyModal() {
+  const task = TASKS.find(t => t.id === modalTaskId);
+  const newResp = document.getElementById('modal-select').value;
+  const newCol = document.getElementById('modal-col-select').value;
+  const changed = task.resp !== newResp || task.col !== newCol;
+  task.resp = newResp;
+  task.col = newCol;
+  closeModal();
+  if (changed) {
+    renderAll();
+    const member = getTeamMember(newResp);
+    toast('Tarea actualizada', `${task.id} · ${member.key ? member.label : 'sin asignar'}`, 'var(--accent)');
+  }
+}
+
+document.getElementById('modal-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+});
+
+// ---- TOAST ----
+function toast(title, msg, color='var(--accent)') {
+  const c = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<div class="toast-dot" style="background:${color}"></div><div><strong style="font-size:11px">${title}</strong><div style="font-size:10px;color:var(--muted);margin-top:1px">${msg}</div></div>`;
+  c.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('fade-out');
+    setTimeout(() => el.remove(), 300);
+  }, 3000);
+}
+
+// ---- INIT ----
+renderAll();
+</script>
+</body>
+</html>
